@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WAV Overlap Detection</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: ui-sans-serif, system-ui, sans-serif; max-width: 560px; margin: 2rem auto; padding: 0 1rem; }
+    h1 { font-size: 1.25rem; font-weight: 600; margin-bottom: 1rem; }
+    .inputs { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.75rem; align-items: center; }
+    .inputs label { display: flex; align-items: center; gap: 0.5rem; }
+    .options { display: flex; flex-wrap: wrap; gap: 1rem; margin-bottom: 1rem; align-items: center; }
+    .options label { display: flex; align-items: center; gap: 0.35rem; }
+    input[type="file"] { font-size: 0.875rem; }
+    select { padding: 0.35rem 0.5rem; font-size: 0.875rem; }
+    button { padding: 0.5rem 1rem; cursor: pointer; background: #333; color: #fff; border: none; border-radius: 6px; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .error { color: #c00; margin-top: 0.5rem; font-size: 0.875rem; }
+    .result { margin-top: 1.25rem; }
+    table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    th, td { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px solid #eee; }
+    th { font-weight: 600; font-size: 0.875rem; color: #666; }
+    td { font-size: 0.9375rem; }
+    tr.highlight { background: var(--highlight-bg, #f0f4ff); }
+    td.num { cursor: pointer; user-select: none; }
+    td.num:hover { background: #e8ecf7; }
+    .color-wrap { display: flex; align-items: center; gap: 0.35rem; }
+    .color-wrap input[type="color"] { width: 1.75rem; height: 1.75rem; padding: 0; border: 1px solid #ccc; border-radius: 4px; cursor: pointer; }
+    button.secondary { background: #666; }
+    button.secondary:hover { background: #555; }
+    button.copy { padding: 0.25rem 0.5rem; font-size: 0.75rem; cursor: pointer; background: #555; color: #fff; border: none; border-radius: 4px; }
+    button.copy:hover { background: #333; }
+  </style>
+</head>
+<body>
+  <h1>WAV Overlap Detection</h1>
+  <form id="form">
+    <div class="inputs">
+      <label>WAV 1 <input type="file" name="file1" accept=".wav" required></label>
+      <label>WAV 2 <input type="file" name="file2" accept=".wav" required></label>
+      <button type="submit" id="btn">Detect overlap</button>
+      <div class="color-wrap" title="Highlight color">
+        <input type="color" id="highlightColor" value="#f0f4ff" aria-label="Highlight color">
+      </div>
+      <button type="button" id="clearHighlights" class="secondary">Clear highlights</button>
+    </div>
+    <div class="options">
+      <label>Decimal places <select name="decimals" id="decimals">
+        <option value="1">1</option>
+        <option value="2">2</option>
+        <option value="3">3</option>
+      </select></label>
+      <label>Round <select name="round_mode" id="round_mode">
+        <option value="start_down_end_up">Start down / End up (default)</option>
+        <option value="round_up">Round up</option>
+        <option value="round_down">Round down</option>
+      </select></label>
+    </div>
+    <div class="error" id="err" hidden></div>
+  </form>
+  <div class="result" id="result" hidden>
+    <table>
+      <thead><tr><th>#</th><th>Time range (MM:SS)</th><th></th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+
+  <script>
+    const form = document.getElementById('form');
+    const btn = document.getElementById('btn');
+    const err = document.getElementById('err');
+    const result = document.getElementById('result');
+    const tbody = document.getElementById('tbody');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      err.hidden = true;
+      result.hidden = true;
+      const fd = new FormData(form);
+      btn.disabled = true;
+      try {
+        const r = await fetch('/api/overlap', { method: 'POST', body: fd });
+        const data = await r.json();
+        if (!r.ok) {
+          err.textContent = data.error || 'Request failed';
+          err.hidden = false;
+          return;
+        }
+        const rangeText = (r) => `${r.start} - ${r.end}`;
+        tbody.innerHTML = data.rows.map(row =>
+          `<tr><td class="num" title="Click to highlight row">${row.index}</td><td>${rangeText(row)}</td><td><button type="button" class="copy" data-copy="${rangeText(row).replace(/"/g, '&quot;')}">Copy</button></td></tr>`
+        ).join('');
+        document.documentElement.style.setProperty('--highlight-bg', document.getElementById('highlightColor').value);
+
+        tbody.querySelectorAll('td.num').forEach(td => {
+          td.addEventListener('click', () => {
+            td.closest('tr').classList.toggle('highlight');
+          });
+        });
+        tbody.querySelectorAll('button.copy').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const text = btn.getAttribute('data-copy');
+            navigator.clipboard.writeText(text).then(() => { btn.textContent = 'Copied!'; setTimeout(() => { btn.textContent = 'Copy'; }, 800); });
+          });
+        });
+        result.hidden = false;
+      } catch (e) {
+        err.textContent = e.message || 'Network error';
+        err.hidden = false;
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('highlightColor').addEventListener('input', function() {
+      document.documentElement.style.setProperty('--highlight-bg', this.value);
+    });
+    document.getElementById('clearHighlights').addEventListener('click', () => {
+      tbody.querySelectorAll('tr').forEach(tr => tr.classList.remove('highlight'));
+    });
+  </script>
+</body>
+</html>
