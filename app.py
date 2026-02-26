@@ -35,13 +35,21 @@ def overlap():
     if round_mode not in ("start_down_end_up", "round_up", "round_down"):
         round_mode = "start_down_end_up"
 
+    grace_period = request.form.get("grace_period", "0.3").strip()
+    try:
+        grace_period = float(grace_period)
+        if grace_period < 0:
+            grace_period = 0.3
+    except ValueError:
+        grace_period = 0.3
+
     with tempfile.TemporaryDirectory() as tmp:
         p1 = os.path.join(tmp, "a.wav")
         p2 = os.path.join(tmp, "b.wav")
         f1.save(p1)
         f2.save(p2)
         try:
-            rows, table_text = get_overlap_table(p1, p2, decimals=decimals, round_mode=round_mode)
+            rows, table_text = get_overlap_table(p1, p2, decimals=decimals, round_mode=round_mode, grace_period_sec=grace_period)
         except Exception as e:
             return jsonify({"error": str(e)}), 400
     return jsonify({"rows": rows, "table": table_text})

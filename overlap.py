@@ -69,11 +69,11 @@ def find_overlap_segments(
     path2: str,
     frame_sec: float = 0.01,
     silence_rms: float = TRUE_SILENCE_RMS,
-    merge_gap_sec: float = 0.05,
+    merge_gap_sec: float = 0.3,
 ) -> list[tuple[float, float]]:
     """
     Return list of (start_sec, end_sec) where both WAVs have non-silent audio.
-    Only RMS below silence_rms is treated as silence; any sound above that counts as "has sound".
+    Segments whose gap is <= merge_gap_sec (grace period) are merged into one.
     """
     sr1, s1 = load_wav_mono(path1)
     sr2, s2 = load_wav_mono(path2)
@@ -159,14 +159,16 @@ def get_overlap_table(
     path2: str,
     decimals: int = 1,
     round_mode: str = "start_down_end_up",
+    grace_period_sec: float = 0.3,
 ) -> tuple[list[dict], str]:
     """
     Returns (list of {index, start_str, end_str, start_sec, end_sec}, table_text).
     decimals: 1, 2, or 3. round_mode: 'start_down_end_up', 'round_up', or 'round_down'.
+    grace_period_sec: merge two segments into one if the gap between them is <= this (default 0.3s).
     """
     if decimals < 1 or decimals > 3:
         decimals = 1
-    segments = find_overlap_segments(path1, path2)
+    segments = find_overlap_segments(path1, path2, merge_gap_sec=grace_period_sec)
     start_dir, end_dir = _round_mode_directions(round_mode)
     rows = []
     for i, (start, end) in enumerate(segments, start=1):
